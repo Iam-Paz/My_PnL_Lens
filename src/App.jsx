@@ -15,6 +15,7 @@ import FilterSheet from './component/FilterSheet.jsx';
 import Feedback from './component/feedback.jsx';
 import Landing from './component/Landing.jsx';
 import SaveFailureBanner from './component/SaveFailureBanner.jsx';
+import { readInitialJSON as readJSON } from './utils/storageSafety.js';
 import { saveJSON, getSaveFailures } from './utils/persistence.js';
 import AccountsPage, {
   DEFAULT_ACCOUNT_SETTINGS,
@@ -22,7 +23,6 @@ import AccountsPage, {
 } from './component/accounts.jsx';
 import {
   STORAGE_KEYS,
-  migrateLegacyKeys,
   clearAllAppStorage,
 } from './utils/storageKeys.js';
 import { sanitizeGlobalFilter } from './utils/dateUtils';
@@ -70,42 +70,6 @@ const TAB_TITLES = {
 };
 
 const CUR = { USD: '$', EUR: '€', GBP: '£', NGN: '₦' };
-
-// Existing corrupt-data handling is retained for now.
-// Strengthening it is a separate persistence step.
-const corruptStorageKeys = [];
-
-function readJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-
-    if (raw === null || raw === undefined) return fallback;
-
-    try {
-      return JSON.parse(raw);
-    } catch {
-      try {
-        localStorage.setItem(key + '__corrupt_backup', raw);
-      } catch {
-        // Existing rescue attempt; storage may be full or blocked.
-      }
-
-      if (!corruptStorageKeys.includes(key)) {
-        corruptStorageKeys.push(key);
-      }
-
-      console.warn(
-        '[PnL Lens] Stored data for "' + key +
-        '" failed to parse. Raw value preserved under "' +
-        key + '__corrupt_backup".'
-      );
-
-      return fallback;
-    }
-  } catch {
-    return fallback;
-  }
-}
 
 function sanitizeAppName(value) {
   return (value || '').replace(/[^a-zA-Z0-9]/g, '');
@@ -159,6 +123,7 @@ function loadInitialAccounts() {
 
   if (Array.isArray(stored) && stored.length > 0) {
     return stored.map((account) => ({
+      ...account,
       id: account.id || ('acc-' + Math.random().toString(36).slice(2)),
       name: account.name || 'Account',
       trades: migrateCsvTimestamps(
@@ -190,10 +155,6 @@ function loadInitialAccounts() {
 }
 
 export default function App() {
-  useEffect(() => {
-    migrateLegacyKeys();
-  }, []);
-
   // Accounts contain trades and per-account settings.
   const [accounts, setAccounts] = useState(loadInitialAccounts);
 
@@ -491,7 +452,6 @@ export default function App() {
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
-  const [showStorageWarning, setShowStorageWarning] = useState(true);
 
   useEffect(() => {
     const handleKey = (event) => {
@@ -919,51 +879,6 @@ export default function App() {
           }}
         >
           <SaveFailureBanner />
-
-          {showStorageWarning && corruptStorageKeys.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: '12px',
-                alignItems: 'flex-start',
-                backgroundColor: 'rgba(245,158,11,0.12)',
-                border: '1px solid #f59e0b',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                marginBottom: '20px',
-              }}
-            >
-              <span style={{ fontSize: '18px', lineHeight: 1.2 }}>
-                ⚠️
-              </span>
-
-              <div style={{ flex: 1, fontSize: '13px' }}>
-                <strong>
-                  Some saved data couldn’t be read, so a fresh copy
-                  was started.
-                </strong>
-
-                <div
-                  style={{
-                    marginTop: '4px',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  The unreadable data was preserved in this browser
-                  (keys: {corruptStorageKeys.join(', ')}).
-                  Restore from Settings → Import Backup if you have one.
-                </div>
-              </div>
-
-              <button
-                onClick={() => setShowStorageWarning(false)}
-                className="ts-btn ts-btn-ghost"
-                style={{ flexShrink: 0 }}
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
 
           {activeTab === 'dashboard' && (
             <Dashboard

@@ -1,3 +1,5 @@
+import { assertStorageSessionReady } from './storageSafety.js';
+
 // Session-only save failures. Do not put status in localStorage: the storage
 // service itself may be the thing that is failing.
 const listeners = new Set();
@@ -44,6 +46,8 @@ function failureMessage(error) {
 // verification must both succeed. This does not replace a full backup.
 export function saveJSON(key, value, label = key, storage) {
   try {
+    assertStorageSessionReady();
+
     const raw = JSON.stringify(value);
 
     if (typeof raw !== 'string') {
